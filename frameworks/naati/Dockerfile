@@ -1,7 +1,7 @@
 # HttpArena entry for naati (https://github.com/malotho/naati)
-# Builds pinned naati v0.1.4 with its compiled-in Goose HttpArena handler module
+# Builds pinned naati v0.1.6 with its compiled-in Goose HttpArena handler module
 # using Clang two-stage PGO + ThinLTO + -O3 -march=native.
-ARG NAATI_REF=v0.1.4
+ARG NAATI_REF=v0.1.6
 
 FROM debian:trixie AS build
 
@@ -12,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       cmake \
       curl \
       git \
+      gzip \
       libclang-rt-dev \
       libcrypt-dev \
       libpcre2-dev \
@@ -33,11 +34,11 @@ RUN git clone --depth 1 --branch "${NAATI_REF}" https://github.com/malotho/naati
 
 COPY harena.goose src/http/harena.goose
 COPY wire-module.pl /tmp/wire-module.pl
+COPY pgo-train-arena.sh /tmp/pgo-train-arena.sh
 RUN perl /tmp/wire-module.pl \
     && rm -f src/core/build_conf.goose \
-    && mkdir -p build/wrk-bin \
-    && ln -sf /usr/bin/wrk build/wrk-bin/wrk \
     && make pgo \
+      PGO_TRAIN=/tmp/pgo-train-arena.sh \
       PREFIX=/etc/naati \
       CONF_PATH=/etc/naati/naati.conf \
       ERROR_LOG_PATH=/dev/stderr \

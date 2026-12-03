@@ -40,12 +40,20 @@ patch_file('src/conf/http_extra.goose', sub {
         or die "http_extra.goose hook failed";
 });
 
+patch_file('src/conf/http_compile.goose', sub {
+    my ($s) = @_;
+    $$s =~ s{let dyn_handler = false;}{let dyn_handler = L.handler == HH_HTTPARENA;}
+        or die "http_compile.goose fast_dyn hook failed";
+});
+
 patch_file('src/http/hmods.goose', sub {
     my ($s) = @_;
     $$s =~ s{(import http\.hmp4;\n)}{$1import http.harena;\n}
         or die "hmods.goose import failed";
     $$s =~ s{(if handler == HH_STUB_STATUS \{ return st_handler\(r\); \}\n)}{$1    if handler == HH_HTTPARENA { return arena_handler(r); }\n}
         or die "hmods.goose dispatch failed";
+    $$s =~ s{(if handler == 0 \{ return false; \}\n    return false;)}{if handler == HH_HTTPARENA { return arena_fast_dyn(method, uri, args, req_body, out_status, out_ct, out_body); }\n    return false;}
+        or die "hmods.goose fast_dyn dispatch failed";
 });
 
 patch_file('src/http/hstate.goose', sub {
@@ -64,7 +72,7 @@ patch_file('src/http/hconn.goose', sub {
     my ($s) = @_;
     $$s =~ s{(import http\.hmods;\n)}{$1import http.harena;\n}
         or die "hconn.goose import failed";
-    $$s =~ s{(if rc == RC_H2BODY \{\n        if c\.held > 0 \{ pf_flush_held\(c\); \}\n        c\.st = CS_H2BODY;\n        h2_body_wait_park\(idx, hc_locs\[r\.loc\]\.client_body_timeout\);\n        return;\n    \}\n)}{$1    if rc == RC_WS { arena_ws_enter(idx); return; }\n}
+    $$s =~ s{(if rc == RC_H2BODY \{\n        if c\.held > 0 \{ pf_flush_held\(c\); \}\n        c\.st = CS_H2BODY;\n        h2_body_wait_park\(idx, hc_locs\[r\.loc\]\.client_body_timeout\);\n        return;\n    \}\n)}{$1    if rc == RC_WS { arena_ws_enter(idx); return; }\n}g
         or die "hconn.goose RC_WS hook failed";
     $$s =~ s{(if st == CS_H2 \{ h2_timeout\(idx\); return; \}\n)}{$1    if st == CS_WS { hn_close(idx); return; }\n}
         or die "hconn.goose CS_WS timeout hook failed";
